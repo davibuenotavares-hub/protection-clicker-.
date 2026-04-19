@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Naoya Clicker: Projeção Final</title>
+    <style>
+        body {
+            background-color: #080808;
+            color: #fff;
+            font-family: 'Arial', sans-serif;
+            text-align: center;
+            margin: 0;
+            padding: 10px;
+            overflow: hidden;
+            user-select: none;
+            touch-action: manipulation;
+        }
+        #game-container { max-width: 450px; margin: auto; position: relative; height: 100vh; display: flex; flex-direction: column; }
+        
+        .stats { 
+            background: rgba(20, 20, 20, 0.95); 
+            padding: 15px; 
+            border-bottom: 2px solid #ff0055;
+        }
+        
+        .money-display { font-size: 2rem; color: #00ffcc; font-weight: bold; }
+        #naoya-speech { font-style: italic; color: #ff0055; min-height: 24px; margin-top: 5px; font-weight: bold; text-transform: uppercase; }
+
+        /* Alvo de Clique */
+        #target {
+            width: 180px;
+            height: 180px;
+            margin: 20px auto;
+            background: #222;
+            border-radius: 15px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            transition: 0.05s;
+            border: 4px solid #444;
+            font-size: 1.1rem;
+            text-transform: uppercase;
+            box-shadow: 0 0 15px rgba(0,0,0,0.8);
+        }
+        #target:active { transform: scale(0.9); }
+        .panel-mode { border-color: #ff0055 !important; box-shadow: 0 0 30px #ff0055 !important; }
+
+        /* Bolhas Elétricas (Passando em baixo) */
+        .electric-bubble {
+            position: absolute;
+            bottom: 50px; /* Passando em baixo */
+            width: 50px;
+            height: 50px;
+            background: #00e5ff;
+            border-radius: 50%;
+            box-shadow: 0 0 20px #00e5ff;
+            cursor: pointer;
+            z-index: 100;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: bold;
+            color: #000;
+            font-size: 0.8rem;
+        }
+
+        /* Loja Scrollable */
+        .shop { 
+            background: #111; 
+            padding: 10px; 
+            border-radius: 10px; 
+            overflow-y: auto; 
+            flex-grow: 1; 
+            margin-top: 10px;
+            border: 1px solid #333;
+        }
+        button {
+            width: 100%; padding: 12px; margin: 5px 0;
+            background: #1a1a1a; border: 1px solid #00ffcc; color: #00ffcc;
+            border-radius: 5px; font-weight: bold; font-size: 0.9rem;
+        }
+        button:disabled { border-color: #333; color: #444; background: #0a0a0a; }
+        .price { color: #ffcc00; display: block; font-size: 0.8rem; }
+    </style>
+</head>
+<body>
+
+    <div id="game-container">
+        <div class="stats">
+            <div class="money-display">R$ <span id="money">0.00</span></div>
+            <div id="lvl-info">Lvl <span id="lvl">1</span> | Cliques: <span id="clicks-left">20</span></div>
+            <div id="naoya-speech">"ACELERE!"</div>
+        </div>
+
+        <div id="target" onclick="handleClick()">Cookie</div>
+
+        <div class="shop">
+            <button id="up1" onclick="buyUpgrade(1)">24 Quadros (Painel 5x)<span class="price" id="p1">$18.85</span></button>
+            <button id="up2" onclick="buyUpgrade(2)">Energia Mestre (6x)<span class="price" id="p2">$65.25</span></button>
+            <button id="up3" onclick="buyUpgrade(3)">Maldição Total (20x)<span class="price" id="p3">$142.10</span></button>
+            <button id="up4" onclick="buyUpgrade(4)">Multiquadros Amaldiçoados (35x)<span class="price" id="p4">$40,000.00</span></button>
+            <button id="up5" onclick="buyUpgrade(5)">Chefe dos Hei (85x)<span class="price" id="p5">$50,000.00</span></button>
+        </div>
+    </div>
+
+    <script>
+        let money = 0;
+        let lvl = 1;
+        let clicksForNextLvl = 20;
+        let comboCount = 0;
+        let isPanelMode = false;
+        let multiplier = 1;
+        let panelMultiplier = 2;
+        let bubbleSpeed = 3500;
+
+        const speech = ["MUITO FÁCIL", "VOCÊ NÃO TEM CORAÇÃO?!", "ACELERE", "LENTO DEMAIS", "MAIS RÁPIDO!", "PREVISÍVEL"];
+        const bosses = ["Toji", "Ryu Ishigori", "Itadori", "Sukuna", "Gojo", "Kenjaku"];
+
+        function updateDisplay() {
+            document.getElementById('money').innerText = money.toLocaleString('pt-BR', { minimumFractionDigits: 2 });
+            document.getElementById('lvl').innerText = lvl;
+            document.getElementById('clicks-left').innerText = clicksForNextLvl;
+            updateEnemy();
+            checkUpgrades();
+        }
+
+        function updateEnemy() {
+            if (isPanelMode) { target.innerText = "PAINEL!"; return; }
+
+            // Lógica de Bosses: Começa 12 leveis após a Maki (Lvl 10 + 12 = 22)
+            // A cada 10 levels um novo Boss
+            if (lvl >= 22) {
+                let bossIndex = Math.floor((lvl - 22) / 10);
+                if (bossIndex >= bosses.length) bossIndex = bosses.length - 1;
+                target.innerText = bosses[bossIndex];
+            } 
+            else if (lvl >= 10) target.innerText = "Maki";
+            else if (lvl >= 5) target.innerText = "Choso";
+            else target.innerText = "Cookie";
+        }
+
+        function handleClick() {
+            comboCount++;
+            let gain = 0.50 * multiplier;
+            if (isPanelMode) gain *= panelMultiplier;
+            
+            money += gain;
+            clicksForNextLvl--;
+
+            // Fala aleatória a cada clique
+            if (Math.random() < 0.1) {
+                document.getElementById('naoya-speech').innerText = `"${speech[Math.floor(Math.random() * speech.length)]}"`;
+            }
+
+            if (comboCount >= 5) {
+                comboCount = 0;
+                if (Math.random() < 0.45) {
+                    isPanelMode = true;
+                    target.classList.add('panel-mode');
+                } else {
+                    isPanelMode = false;
+                    target.classList.remove('panel-mode');
+                }
+            }
+
+            if (clicksForNextLvl <= 0) {
+                lvl++;
+                clicksForNextLvl = 20;
+                // Aumenta velocidade das bolhas com o tempo
+                if (bubbleSpeed > 800) bubbleSpeed -= 100;
+            }
+            updateDisplay();
+        }
+
+        function spawnBubble() {
+            const bubble = document.createElement('div');
+            bubble.className = 'electric-bubble';
+            bubble.innerText = "+$1,20";
+            
+            let startPos = -60;
+            bubble.style.left = startPos + 'px';
+            document.body.appendChild(bubble);
+
+            let start = null;
+            function move(timestamp) {
+                if (!start) start = timestamp;
+                let progress = (timestamp - start) / bubbleSpeed;
+                let currentPos = startPos + (window.innerWidth + 120) * progress;
+                bubble.style.left = currentPos + 'px';
+
+                if (progress < 1) requestAnimationFrame(move);
+                else bubble.remove();
+            }
+            requestAnimationFrame(move);
+
+            bubble.onclick = (e) => {
+                e.stopPropagation();
+                money += 1.20;
+                updateDisplay();
+                bubble.remove();
+            };
+        }
+
+        setInterval(() => { if (Math.random() < 0.5) spawnBubble(); }, 4000);
+
+        function buyUpgrade(id) {
+            const prices = [18.85, 65.25, 142.10, 40000, 50000];
+            if (id === 1 && money >= 18.85) { money -= 18.85; panelMultiplier = 5; document.getElementById('up1').disabled = true; }
+            if (id === 2 && money >= 65.25) { money -= 65.25; multiplier = 6; document.getElementById('up2').disabled = true; }
+            if (id === 3 && money >= 142.10) { money -= 142.10; multiplier = 20; document.getElementById('up3').disabled = true; }
+            if (id === 4 && money >= 40000) { money -= 40000; multiplier = 35; document.getElementById('up4').disabled = true; }
+            if (id === 5 && money >= 50000) { money -= 50000; multiplier = 85; document.getElementById('up5').disabled = true; }
+            updateDisplay();
+        }
+
+        function checkUpgrades() {
+            const p = [18.85, 65.25, 142.10, 40000, 50000];
+            for(let i=1; i<=5; i++) {
+                let btn = document.getElementById('up'+i);
+                if (!btn.innerText.includes("ATIVO")) {
+                    btn.disabled = (money < p[i-1]);
+                }
+            }
+        }
+
+        updateDisplay();
+    </script>
+</body>
+</html>
